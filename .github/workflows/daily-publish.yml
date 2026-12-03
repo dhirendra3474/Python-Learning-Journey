@@ -35,9 +35,8 @@ jobs:
 
           mv "$file" "published/$filename"
 
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-
+          git config user.name "dhirendra3474"
+          git config user.email "266304534+dhirendra3474@users.noreply.github.com"
           git add daily-queue published
           git commit -m "Publish $filename"
           git push
