@@ -70,7 +70,7 @@ jobs:
           fi
 
           git add -- "$file"
-          git commit -m "Publish $file"
+          git commit -m "Publish ${file%.py}"
           git push origin HEAD:main
 
           git -C "$queue_dir" push origin HEAD:daily-queue
