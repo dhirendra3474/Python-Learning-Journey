@@ -9,34 +9,68 @@ on:
 permissions:
   contents: write
 
+concurrency:
+  group: daily-python-publisher
+  cancel-in-progress: false
+
 jobs:
   publish:
     runs-on: ubuntu-latest
 
     steps:
-      - name: Checkout repository
+      - name: Checkout main branch
         uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
 
       - name: Publish one Python file
         shell: bash
         run: |
           set -euo pipefail
 
-          mkdir -p daily-queue published
+          git config user.name "dhirendra3474"
+          git config user.email "266304534+dhirendra3474@users.noreply.github.com"
 
-          file=$(find daily-queue -maxdepth 1 -type f -name '*.py' | sort | head -n 1)
+          git fetch origin main daily-queue
+
+          queue_dir="$RUNNER_TEMP/queue"
+          git worktree add -B daily-queue "$queue_dir" origin/daily-queue
+
+          file=""
+
+          while IFS= read -r candidate; do
+            [ -n "$candidate" ] || continue
+
+            if [ -e "$GITHUB_WORKSPACE/$candidate" ]; then
+              if ! cmp -s "$queue_dir/$candidate" "$GITHUB_WORKSPACE/$candidate"; then
+                echo "Different file already exists: $candidate"
+                exit 1
+              fi
+
+              git -C "$queue_dir" rm -- "$candidate"
+              continue
+            fi
+
+            cp "$queue_dir/$candidate" "$GITHUB_WORKSPACE/$candidate"
+            git -C "$queue_dir" rm -- "$candidate"
+            file="$candidate"
+            break
+
+          done < <(find "$queue_dir" -maxdepth 1 -type f -name '*.py' -printf '%f\n' | sort)
+
+          if ! git -C "$queue_dir" diff --cached --quiet; then
+            git -C "$queue_dir" commit -m "Update daily publishing queue"
+          fi
 
           if [ -z "$file" ]; then
-            echo "No files left in queue."
+            echo "No new files available to publish."
+            git -C "$queue_dir" push origin HEAD:daily-queue
             exit 0
           fi
 
-          filename=$(basename "$file")
+          git add -- "$file"
+          git commit -m "Publish $file"
+          git push origin HEAD:main
 
-          mv "$file" "published/$filename"
-
-          git config user.name "dhirendra3474"
-          git config user.email "266304534+dhirendra3474@users.noreply.github.com"
-          git add daily-queue published
-          git commit -m "Publish $filename"
-          git push
+          git -C "$queue_dir" push origin HEAD:daily-queue
